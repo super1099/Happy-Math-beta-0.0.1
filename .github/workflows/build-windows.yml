@@ -1,0 +1,59 @@
+# Builds the Windows version of Happy Math on one of GitHub's Windows computers.
+# It runs on every push to main, or by hand from the Actions tab ("Run workflow").
+# When it finishes, download "Happy-Math-beta-0.0.1-windows" from the run's page.
+name: Build Windows version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install pygame-ce and PyInstaller
+        run: python -m pip install pygame-ce==2.5.7 pyinstaller==6.22.3
+
+      # First a test version that prints errors, to check the game really starts.
+      - name: Build test version
+        run: CONSOLE=1 ./build_app.sh
+
+      - name: Check that the game starts
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          "dist/Happy Math/Happy Math.exe" > game.log 2>&1 &
+          pid=$!
+          sleep 20
+          cat game.log
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "The game closed by itself, so something is wrong."
+            exit 1
+          fi
+          taskkill //F //IM "Happy Math.exe"
+          echo "The game started and kept running."
+
+      - name: Build the real version
+        run: |
+          rm -rf dist
+          ./build_app.sh
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Happy-Math-beta-0.0.1-windows
+          path: dist/
+          if-no-files-found: error
